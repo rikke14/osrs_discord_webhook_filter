@@ -27,7 +27,7 @@ const CONFIG = {
   },
 
   LOOT: {
-    enabled:        true,
+    enabled:        false, // default on
     minValue:       25_000_000,
     sendScreenshot: true,
   },
@@ -160,10 +160,10 @@ app.post("/webhook", async (req, res) => {
     if (allow) {
       const ct = req.headers["content-type"] || "";
       if (ct.includes("multipart/form-data")) {
-        console.log("Forwarding multipart payload to Discord:", req.body.payload_json);
+        //console.log("Forwarding multipart payload to Discord:", req.body.payload_json);
         await forwardToDiscord(req, req.body.payload_json, cfg?.sendScreenshot ?? false);
       } else {
-        console.log("Forwarding JSON payload to Discord:", req.body);
+        //console.log("Forwarding JSON payload to Discord:", req.body);
         await forwardToDiscord(req, JSON.stringify(req.body), cfg?.sendScreenshot ?? false);
       }
     }
