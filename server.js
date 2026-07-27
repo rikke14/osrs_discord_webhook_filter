@@ -178,7 +178,7 @@ app.post("/webhook", async (req, res) => {
 
 app.get("/health", (_req, res) => res.send("OK"));
 
-app.listen(PORT, () => {
+app.listen(PORT, "0.0.0.0", () => {
   console.log(`Dink filter listening on port ${PORT}`);
   console.log(`Active notifiers: ${Object.entries(CONFIG).filter(([,c]) => c.enabled).map(([t]) => t).join(", ")}`);
 });
