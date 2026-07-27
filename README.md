@@ -1,61 +1,68 @@
 # Dink Webhook Filter — Setup Guide
 
-A Node.js server that sits between your clan members' RuneLite (Dink plugin) and your Discord channel. All filtering is centralised on your server — players just point Dink at your URL, no per-player config needed.
+A Node.js service that sits between RuneLite's Dink plugin and your Discord channel. Players point Dink at your hosted URL and your filter decides what should be forwarded.
 
 ```
-RuneLite (Dink)  →  Your filter server  →  Discord
+RuneLite (Dink)  →  Your filter service  →  Discord
 ```
+
+This app is a small HTTP service, so Fly.io is a good fit. It is not a true serverless platform, but it is a lightweight container deployment that works well for this project and avoids the Railway free-tier limitation.
 
 ---
 
-## What's handled
+## What this filter handles
 
 | Type | Filter |
 |---|---|
-| **Collection Log** | GE value threshold (default: 3M gp) |
-| **Pet** | Always forwarded — duplicates skipped by default |
-| **Loot** | Total drop value threshold (default: 25M gp) |
-| **Clue Scroll** | Tier allowlist + total reward value threshold |
+| **Collection Log** | GE value threshold |
+| **Pet** | Duplicate control |
+| **Loot** | Total drop value threshold |
+| **Clue Scroll** | Tier allowlist + value threshold |
 | **Death** | PvP-only toggle + minimum GP lost |
-| **Level** | Minimum level threshold (default: 99 only) |
-| **Kill Count** | Personal best only toggle + milestone intervals |
+| **Level** | Minimum level threshold |
+| **Kill Count** | PB-only toggle + milestone intervals |
 | **Slayer** | Minimum points threshold |
-| **Quest** | Always forwarded when enabled |
+| **Quest** | On/off |
 | **Combat Achievement** | Tier allowlist |
 | **Achievement Diary** | Tier allowlist |
-| **Speedrun** | Personal best only toggle |
-| **BA Gamble** | Total reward value threshold |
-| **Grand Exchange** | On/off (default: off) |
-| **Trade** | On/off (default: off) |
+| **Speedrun** | PB-only toggle |
+| **BA Gamble** | Value threshold |
+| **Grand Exchange** | On/off |
+| **Trade** | On/off |
 
 ---
 
-## Step 1 — Deploy to Railway
+## Step 1 — Deploy to Fly.io
 
-1. Push the project files to a GitHub repository
-2. Go to [railway.app](https://railway.app), sign up, and click **New Project → Deploy from GitHub repo**
-3. Connect your repository — Railway auto-detects Node.js and runs `npm start`
-4. Go to your project **Settings → Variables** and add the environment variables below
-5. Railway gives you a public `https://` URL automatically under **Settings → Networking → Generate Domain**
+1. Install Fly.io CLI: https://fly.io/docs/hands-on/install-flyctl/
+2. Sign in with `flyctl auth login`
+3. From the project folder, run:
+   ```bash
+   flyctl launch
+   ```
+4. When prompted, choose a name for the app and a region.
+5. Fly will create a Docker-based deployment using the included configuration.
 
-### Environment variables
+### Required environment variables
 
-| Variable | Required | Description |
-|---|---|---|
-| `DISCORD_WEBHOOK_URL` | **Yes** | The Discord webhook URL to forward events to |
-| `CLAN_NAME` | No | If set, only events from players in this exact clan are forwarded. Leave unset to allow everyone. |
+Set these in Fly.io with:
 
-> **`CLAN_NAME` must match exactly** what appears in-game as your clan name (e.g. `Duck Trumps`). The check is case-insensitive, so capitalisation doesn't matter.
+```bash
+flyctl secrets set DISCORD_WEBHOOK_URL="https://discord.com/api/webhooks/your-webhook"
+flyctl secrets set CLAN_NAME="Your Clan Name"
+```
+
+You can also set them in the Fly dashboard if you prefer.
+
+> `CLAN_NAME` is optional. If it is set, only events from players in that exact clan are forwarded.
 
 ---
 
 ## Step 2 — Get your Discord webhook URL
 
-1. Open Discord → go to the channel you want notifications in
-2. Click the **gear icon** (Edit Channel) → **Integrations** → **Webhooks**
-3. Click **New Webhook**, give it a name (e.g. "OSRS Drops")
-4. Click **Copy Webhook URL**
-5. Paste it as the `DISCORD_WEBHOOK_URL` variable in Railway — **never put it directly in the code**
+1. Open Discord → the target channel → Edit Channel → Integrations → Webhooks
+2. Create a new webhook and copy the URL
+3. Store it in Fly as a secret, never in the repo
 
 ---
 
@@ -63,55 +70,31 @@ RuneLite (Dink)  →  Your filter server  →  Discord
 
 Each player does this once:
 
-1. Open RuneLite → **Plugin Hub** → search **Dink** → install
-2. Open Dink settings (the wrench icon next to the plugin)
-3. Under **Primary Webhook URLs**, enter your Railway server URL:
+1. Open RuneLite → Plugin Hub → install Dink
+2. Open Dink settings
+3. Under Primary Webhook URLs, enter your Fly URL plus `/webhook`:
    ```
-   https://your-app-name.railway.app/webhook
+   https://your-app-name.fly.dev/webhook
    ```
-4. Enable whichever notifiers you want in Dink (Collection, Pet, Loot, etc.)
-5. **Important:** disable any value filtering inside Dink itself — let your server handle it, otherwise Dink may silently drop events before they even reach you
-
-> Players point Dink at **your server**, not at Discord. Your server decides what reaches Discord.
+4. Enable the notifiers you want in Dink
+5. Disable any value filtering inside Dink itself so the server can decide what to forward
 
 ---
 
 ## Step 4 — Customise the filters
 
-All configuration is at the top of `server.js` in the `CONFIG` block. Edit the values and push to GitHub — Railway will redeploy automatically.
+All config lives in the top of [server.js](server.js). Edit the values and redeploy with:
 
-### Only notify on 99s
+```bash
+flyctl deploy
+```
+
+Example:
+
 ```js
 LEVEL: {
-  enabled:  true,
+  enabled: true,
   minLevel: 99,
-},
-```
-
-### Only Hard/Elite/Master clues worth 1M+
-```js
-CLUE: {
-  enabled:      true,
-  minValue:     1_000_000,
-  allowedTiers: ["Hard", "Elite", "Master"],
-},
-```
-
-### PvP deaths only
-```js
-DEATH: {
-  enabled:      true,
-  pvpOnly:      true,
-  minValueLost: 0,
-},
-```
-
-### Kill count every 100 kills, or on personal bests
-```js
-KILL_COUNT: {
-  enabled:          true,
-  personalBestOnly: false,
-  milestone:        100,
 },
 ```
 
@@ -119,48 +102,20 @@ KILL_COUNT: {
 
 ## Step 5 — Test it
 
-### Check the server is alive
+### Health check
 ```bash
-curl https://your-app-name.railway.app/health
+curl https://your-app-name.fly.dev/health
 # Returns: OK
 ```
 
-### Simulate a collection log drop (above threshold — should forward)
+### Example webhook test
 ```bash
-curl -X POST https://your-app-name.railway.app/webhook \
+curl -X POST https://your-app-name.fly.dev/webhook \
   -H "Content-Type: application/json" \
   -d '{"type":"COLLECTION","playerName":"TestIron","clanName":"Duck Trumps","extra":{"itemName":"Abyssal whip","itemId":4151,"price":2500000,"completedEntries":100,"totalEntries":1443}}'
 ```
 
-### Simulate a cheap drop (below threshold — should be skipped)
-```bash
-curl -X POST https://your-app-name.railway.app/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"type":"COLLECTION","playerName":"TestIron","clanName":"Duck Trumps","extra":{"itemName":"Bronze arrow","itemId":882,"price":3,"completedEntries":101,"totalEntries":1443}}'
-```
-
-### Simulate a player from a different clan (should be skipped if CLAN_NAME is set)
-```bash
-curl -X POST https://your-app-name.railway.app/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"type":"PET","playerName":"SomeRando","clanName":"Other Clan","extra":{"petName":"Ikkle hydra","duplicate":false}}'
-```
-
-### Simulate a pet (always forwards if clan matches)
-```bash
-curl -X POST https://your-app-name.railway.app/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"type":"PET","playerName":"TestIron","clanName":"Duck Trumps","extra":{"petName":"Ikkle hydra","duplicate":false}}'
-```
-
-### Simulate a level up (99 Slayer)
-```bash
-curl -X POST https://your-app-name.railway.app/webhook \
-  -H "Content-Type: application/json" \
-  -d '{"type":"LEVEL","playerName":"TestIron","clanName":"Duck Trumps","extra":{"levelledSkills":{"Slayer":99},"allSkills":{"Slayer":99}}}'
-```
-
-Check Railway's **Deployments → View Logs** — every request logs `[ALLOW]` or `[SKIP]` with the reason.
+Check the Fly logs if you want to see `[ALLOW]` and `[SKIP]` messages.
 
 ---
 
@@ -168,11 +123,7 @@ Check Railway's **Deployments → View Logs** — every request logs `[ALLOW]` o
 
 | Problem | Fix |
 |---|---|
-| Nothing appearing in Discord | Check `DISCORD_WEBHOOK_URL` is set correctly in Railway variables; check logs for errors |
-| Events being skipped with "player not in clan" | Check `CLAN_NAME` in Railway matches your exact in-game clan name |
-| Server not receiving from Dink | Check the URL in Dink settings matches your Railway URL exactly, including `/webhook` |
-| Items above threshold not forwarding | Make sure Dink's own value filter isn't also filtering — set Dink's min value to 0 or 1 |
-| Pets not appearing | Confirm Pet notifier is enabled in Dink and `PET.enabled: true` in config |
-| Duplicate pets being skipped | Set `PET.duplicates: true` in config |
-| Screenshots not forwarding | Enable "Send Screenshot" per-notifier in Dink settings |
-| Server crashes on start | Make sure `DISCORD_WEBHOOK_URL` is set in Railway variables before deploying |
+| Nothing appears in Discord | Check the Discord secret and Fly logs |
+| Events are skipped as the wrong clan | Check `CLAN_NAME` matches the in-game clan name |
+| Dink cannot reach the app | Ensure the URL in Dink ends with `/webhook` |
+| Events above the threshold are still skipped | Disable Dink's own filtering so it doesn't drop events before they reach your service |
