@@ -188,7 +188,7 @@ app.listen(PORT, () => {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function shouldForward(type, extra, cfg) {
-  if (!cfg)          return { allow: true,  reason: `unknown type "${type}" — forwarding by default` };
+  if (!cfg)          return { allow: false, reason: `unknown type "${type}" — not forwarding` };
   if (!cfg.enabled)  return { allow: false, reason: "type disabled in config" };
 
   switch (type) {
@@ -301,7 +301,7 @@ function shouldForward(type, extra, cfg) {
       return { allow: cfg.enabled, reason: cfg.enabled ? "enabled" : "disabled in config" };
 
     default:
-      return { allow: true, reason: `unrecognised type "${type}" — forwarding by default` };
+      return { allow: false, reason: `unrecognised type "${type}" — not forwarding` };
   }
 }
 
